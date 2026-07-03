@@ -67,17 +67,43 @@ export function distToSegment(p, a, b) {
   return Math.hypot(p.x - c.x, p.y - c.y);
 }
 
-// Единый построитель вершин формы по параметрам — общий для превью палитры (фикс.
-// размеры) и рисования на сцене (размеры из протяжки). p: {cx, cy, rotation(рад), mirror,
-// sides, segments, и размер: r для круга/многоугольника, hw/hh для прямоугольных/эллипса}.
+// Единый построитель вершин формы — общий для превью палитры (фиксированные размеры) и
+// рисования на сцене (размеры из протяжки). p: {cx, cy, rotation(рад), mirror, sides,
+// segments, gapStart/gapSize(рад); размер: r у круга/многоугольника, hw/hh у остальных}.
+// closed=false — открытая дуга (круг/эллипс с вырезом).
 export function buildShapeVertices(shape, p) {
-  let verts;
+  let verts, closed = true;
   if (shape === "polygon") verts = regularPolygon({ cx: p.cx, cy: p.cy, r: p.r, sides: p.sides, rotation: p.rotation });
   else if (shape === "square" || shape === "rectangle" || shape === "ray") verts = rectangleVerts({ cx: p.cx, cy: p.cy, hw: p.hw, hh: p.hh, rotation: p.rotation });
-  else if (shape === "circle") verts = ellipsePoints({ cx: p.cx, cy: p.cy, rx: p.r, ry: p.r, rotation: p.rotation, segments: p.segments, gapSize: 0 }).verts;
-  else verts = ellipsePoints({ cx: p.cx, cy: p.cy, rx: p.hw, ry: p.hh, rotation: p.rotation, segments: p.segments, gapSize: 0 }).verts; // ellipse
-  return p.mirror ? verts.map((v) => ({ x: 2 * p.cx - v.x, y: v.y })) : verts;
+  else {
+    const rx = shape === "circle" ? p.r : p.hw;
+    const ry = shape === "circle" ? p.r : p.hh;
+    ({ verts, closed } = ellipsePoints({
+      cx: p.cx, cy: p.cy, rx, ry, rotation: p.rotation, segments: p.segments,
+      gapStart: p.gapStart ?? 0, gapSize: p.gapSize ?? 0
+    }));
+  }
+  if (p.mirror) verts = verts.map((v) => ({ x: 2 * p.cx - v.x, y: v.y }));
+  return { verts, closed };
 }
+
+// Полуразмеры рамки по двум углам протяжки в локальных осях повёрнутой фигуры: вектор
+// протяжки поворачивается на −rotation, и угол рамки следует за курсором при любом
+// наклоне; в мировых осях повёрнутая рамка растягивалась неинтуитивно.
+export function rotatedBoxExtents(o, d, rotation) {
+  const cos = Math.cos(rotation);
+  const sin = Math.sin(rotation);
+  const dx = d.x - o.x;
+  const dy = d.y - o.y;
+  return {
+    cx: (o.x + d.x) / 2,
+    cy: (o.y + d.y) / 2,
+    hw: Math.abs(dx * cos + dy * sin) / 2,
+    hh: Math.abs(dy * cos - dx * sin) / 2
+  };
+}
+
+export const norm360 = (deg) => ((Math.round(deg) % 360) + 360) % 360;
 
 // Список вершин -> строка для атрибута points у <polygon>/<polyline>.
 export function toPointsAttr(verts) {

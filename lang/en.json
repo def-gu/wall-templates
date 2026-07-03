@@ -40,8 +40,10 @@
       "Title": "Wall Templates",
       "Sides": "Sides",
       "Rotation": "Rotation",
-      "PreviewHint": "Tap an edge to toggle it · sweep to paint several",
+      "PreviewHint": "Tap an edge to toggle it · sweep to paint several · right button rotates",
       "Segments": "Segments",
+      "GapStart": "Gap start (°)",
+      "GapSize": "Gap size (°)",
       "Rotate90": "90°",
       "Mirror": "Mirror",
       "Width": "Width (cells)"

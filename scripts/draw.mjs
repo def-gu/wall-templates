@@ -1,6 +1,6 @@
 import { SHAPES } from "./shape-tool.mjs";
-import { buildShapeVertices, closestPointOnSegment } from "./geometry.mjs";
-import { isTemplateMode } from "./state.mjs";
+import { buildShapeVertices, closestPointOnSegment, rotatedBoxExtents, norm360 } from "./geometry.mjs";
+import { isTemplateMode, WT } from "./state.mjs";
 
 const MODULE_ID = "wall-templates";
 const rad = (deg) => (deg * Math.PI) / 180;
@@ -41,47 +41,83 @@ function snapTemplateTranslate(verts) {
 }
 
 // Параметры формы в координатах сцены по двум точкам протяжки. place "center": origin —
-// центр, destination задаёт радиус; place "box": origin/destination — углы рамки (квадрат
-// приводится к равным сторонам). Привязка к сетке (если включена) сдвигает обе опорные
-// точки на узлы — форма не искажается.
-function sceneVertices(origin, destination, snap) {
+// центр, destination задаёт радиус; place "box": origin/destination — углы рамки в осях
+// повёрнутой фигуры (квадрат приводится к равным сторонам); place "ray": спина — отрезок
+// протяжки (направление и длина), ширина — из настройки в клетках.
+function shapeParams(o, d, rotationDeg) {
   const shape = game.settings.get(MODULE_ID, "activeShape");
-  let o = origin, d = destination;
-  // Привязка к сетке — родной механизм Foundry: getSnappedPoint слоя стен сам учитывает
-  // штатный тоггл (canvas.forceSnapVertices: вкл → вершины), а snap=!shiftKey его гейтит.
-  if (snap) {
-    o = canvas.walls.getSnappedPoint(o);
-    d = canvas.walls.getSnappedPoint(d);
-  }
-
   const params = {
-    rotation: rad(game.settings.get(MODULE_ID, "rotation")),
+    rotation: rad(rotationDeg),
     mirror: game.settings.get(MODULE_ID, "mirror"),
     sides: game.settings.get(MODULE_ID, "polygonSides"),
-    segments: game.settings.get(MODULE_ID, "arcSegments")
+    segments: game.settings.get(MODULE_ID, "arcSegments"),
+    gapStart: rad(game.settings.get(MODULE_ID, "gapStart")),
+    gapSize: rad(game.settings.get(MODULE_ID, "gapSize"))
   };
-
   const place = SHAPES[shape]?.place ?? "center";
   if (place === "ray") {
-    // Луч: спина — отрезок протяжки (направление и длина), ширина — из настройки (в клетках).
-    params.cx = (o.x + d.x) / 2; params.cy = (o.y + d.y) / 2;
+    params.cx = (o.x + d.x) / 2;
+    params.cy = (o.y + d.y) / 2;
     params.hw = Math.hypot(d.x - o.x, d.y - o.y) / 2;
     params.hh = (game.settings.get(MODULE_ID, "rayWidth") * canvas.grid.size) / 2;
     params.rotation = Math.atan2(d.y - o.y, d.x - o.x);
   } else if (place === "center") {
-    params.cx = o.x; params.cy = o.y;
+    params.cx = o.x;
+    params.cy = o.y;
     params.r = Math.hypot(d.x - o.x, d.y - o.y);
   } else {
-    params.cx = (o.x + d.x) / 2; params.cy = (o.y + d.y) / 2;
-    let hw = Math.abs(d.x - o.x) / 2;
-    let hh = Math.abs(d.y - o.y) / 2;
-    if (shape === "square") { const m = Math.max(hw, hh); hw = m; hh = m; }
-    params.hw = hw; params.hh = hh;
+    Object.assign(params, rotatedBoxExtents(o, d, params.rotation));
+    if (shape === "square") {
+      const m = Math.max(params.hw, params.hh);
+      params.hw = m;
+      params.hh = m;
+    }
   }
+  return { shape, params };
+}
 
-  // Привязку шаблона к стенам здесь НЕ применяем — она срабатывает только при отпускании
-  // (в wtDrop), чтобы во время протяжки не дёргать и не «менять» размер фигуры.
+// Вершины по текущему состоянию жеста. Обычная протяжка задаёт размеры; привязка к сетке —
+// родной getSnappedPoint слоя (сам учитывает тоггл canvas.forceSnapVertices), shift её
+// отключает. Зажатая правая кнопка (wtRotateBase) замораживает размеры, от курсора берётся
+// только угол вокруг центра. Привязка шаблона к стенам срабатывает не здесь, а на
+// отпускании (wtDrop), чтобы протяжка не дёргала фигуру.
+function gestureVertices(I, event) {
+  const base = I.wtRotateBase;
+  if (base) {
+    const delta = Math.atan2(I.destination.y - base.params.cy, I.destination.x - base.params.cx) - base.angle0;
+    I.wtRotation = norm360(base.rot0 + (delta * 180) / Math.PI);
+    return buildShapeVertices(base.shape, { ...base.params, rotation: base.params.rotation + delta });
+  }
+  let o = I.wtOrigin;
+  let d = I.destination;
+  if (!event.shiftKey) {
+    o = canvas.walls.getSnappedPoint(o);
+    d = canvas.walls.getSnappedPoint(d);
+  }
+  const { shape, params } = shapeParams(o, d, I.wtRotation);
+  I.wtShape = shape;
+  I.wtParams = params;
   return buildShapeVertices(shape, params);
+}
+
+// Правая кнопка посреди протяжки: замораживаем текущие размеры и переходим в поворот,
+// отпускание правой возвращает растягивание. Луч не вращаем — его направление задаёт сама
+// протяжка. Отпускание ловим на window: до PIXI правый up при зажатой левой не доходит.
+function wtRotateStart(I) {
+  if (I.wtRotateBase || !I.wtParams) return;
+  if (SHAPES[I.wtShape]?.place === "ray") return;
+  I.wtRotateBase = {
+    shape: I.wtShape,
+    params: { ...I.wtParams },
+    angle0: Math.atan2(I.destination.y - I.wtParams.cy, I.destination.x - I.wtParams.cx),
+    rot0: I.wtRotation
+  };
+  const end = (ev) => {
+    if (ev.button !== 2) return;
+    window.removeEventListener("mouseup", end, true);
+    I.wtRotateBase = null;
+  };
+  window.addEventListener("mouseup", end, true);
 }
 
 // Тип стены берём от активного инструмента родной панели Foundry (тот же выбор, что и для
@@ -107,13 +143,14 @@ function activeWallData() {
 }
 
 // Стены из вершин: ребро i (вершина i -> i+1) пропускается, если выключено; вырожденные
-// (нулевой длины после округления) отбрасываются.
-function wallData(verts) {
+// (нулевой длины после округления) отбрасываются. У открытой дуги замыкающего ребра нет.
+function wallData(verts, closed) {
   const wall = activeWallData();
   const disabled = new Set(game.settings.get(MODULE_ID, "disabledEdges"));
   const n = verts.length;
+  const count = closed ? n : n - 1;
   const out = [];
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < count; i++) {
     if (disabled.has(i)) continue;
     const a = verts[i], b = verts[(i + 1) % n];
     const c = [Math.round(a.x), Math.round(a.y), Math.round(b.x), Math.round(b.y)];
@@ -123,12 +160,13 @@ function wallData(verts) {
   return out;
 }
 
-function drawPreview(gfx, verts) {
+function drawPreview(gfx, verts, closed) {
   const disabled = new Set(game.settings.get(MODULE_ID, "disabledEdges"));
   gfx.clear();
   gfx.lineStyle({ width: 4, color: PREVIEW_COLOR, alpha: 0.9 });
   const n = verts.length;
-  for (let i = 0; i < n; i++) {
+  const count = closed ? n : n - 1;
+  for (let i = 0; i < count; i++) {
     if (disabled.has(i)) continue;
     const a = verts[i], b = verts[(i + 1) % n];
     gfx.moveTo(a.x, a.y).lineTo(b.x, b.y);
@@ -140,26 +178,35 @@ function wtStart(event) {
   this.clearPreviewContainer();
   I.wtActive = true;
   I.wtOrigin = { x: I.origin.x, y: I.origin.y };
+  I.wtRotation = game.settings.get(MODULE_ID, "rotation");
+  I.wtRotateBase = null;
   I.wtGfx = this.preview.addChild(new PIXI.Graphics());
 }
 
 function wtMove(event) {
   const I = event.interactionData;
   if (!I.wtActive || !I.wtGfx) return;
-  drawPreview(I.wtGfx, sceneVertices(I.wtOrigin, I.destination, !event.shiftKey));
+  const { verts, closed } = gestureVertices(I, event);
+  drawPreview(I.wtGfx, verts, closed);
 }
 
 async function wtDrop(event) {
   const I = event.interactionData;
   if (!I.wtActive) return;
   I.wtActive = false;
-  let verts = sceneVertices(I.wtOrigin, I.destination, !event.shiftKey);
+  I.wtRotateBase = null;
   // Привязка шаблона срабатывает только сейчас, на отпускании: сдвигаем фигуру целиком к
   // ближайшей стене, устраняя зазор, не меняя её размер.
+  let { verts, closed } = gestureVertices(I, event);
   if (game.settings.get(MODULE_ID, "snapTemplate")) verts = snapTemplateTranslate(verts);
-  const data = wallData(verts);
+  const data = wallData(verts, closed);
   I.wtGfx?.destroy();
   I.wtGfx = null;
+  // Угол, накрученный правой кнопкой, сохраняется как обычная настройка поворота.
+  if (I.wtRotation !== game.settings.get(MODULE_ID, "rotation")) {
+    await game.settings.set(MODULE_ID, "rotation", I.wtRotation);
+    if (WT.palette?.rendered) WT.palette.render();
+  }
   if (!data.length) return;
   // Слияние коллинеарных делает глобальный хук createWall (main.mjs) — общий путь и для
   // шаблонов, и для обычного рисования. Здесь просто создаём стены формы.
@@ -169,6 +216,7 @@ async function wtDrop(event) {
 function wtCancel(event) {
   const I = event.interactionData;
   I.wtActive = false;
+  I.wtRotateBase = null;
   I.wtGfx?.destroy();
   I.wtGfx = null;
 }
@@ -203,7 +251,7 @@ export function installDrawHandlers() {
   const orig = {
     start: proto._onDragLeftStart, move: proto._onDragLeftMove,
     drop: proto._onDragLeftDrop, cancel: proto._onDragLeftCancel,
-    snap: proto.getSnappedPoint
+    clickRight: proto._onClickRight, snap: proto.getSnappedPoint
   };
   proto._onDragLeftStart = function (event) {
     return templateDrag() ? wtStart.call(this, event) : orig.start.call(this, event);
@@ -216,6 +264,14 @@ export function installDrawHandlers() {
   };
   proto._onDragLeftCancel = function (event) {
     return event.interactionData?.wtActive ? wtCancel.call(this, event) : orig.cancel.call(this, event);
+  };
+  // Сброс _dragRight не даёт менеджеру мыши увести жест в правый drag (панорамирование) и
+  // оставляет протяжку левой кнопки живой — приём ядра (DrawingsLayer._onClickRight).
+  proto._onClickRight = function (event) {
+    const I = event.interactionData;
+    if (!I?.wtActive) return orig.clickRight.call(this, event);
+    canvas.mouseInteractionManager._dragRight = false;
+    wtRotateStart(I);
   };
   proto.getSnappedPoint = function (point) {
     const snapped = orig.snap.call(this, point);

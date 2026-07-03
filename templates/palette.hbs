@@ -31,6 +31,16 @@
         <input type="number" name="arcSegments" min="6" max="96" step="1" value="{{segments}}">
       </label>
       {{/if}}
+      {{#if showGap}}
+      <label class="wt-field">
+        <span>{{localize "WALLTEMPLATES.Palette.GapStart"}}</span>
+        <input type="number" name="gapStart" min="0" max="359" step="1" value="{{gapStart}}">
+      </label>
+      <label class="wt-field">
+        <span>{{localize "WALLTEMPLATES.Palette.GapSize"}}</span>
+        <input type="number" name="gapSize" min="0" max="359" step="1" value="{{gapSize}}">
+      </label>
+      {{/if}}
       {{#if showWidth}}
       <label class="wt-field">
         <span>{{localize "WALLTEMPLATES.Palette.Width"}}</span>

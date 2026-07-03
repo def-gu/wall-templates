@@ -1,5 +1,5 @@
 import { SHAPES } from "./shape-tool.mjs";
-import { buildShapeVertices, distToSegment } from "./geometry.mjs";
+import { buildShapeVertices, distToSegment, norm360 } from "./geometry.mjs";
 
 const MODULE_ID = "wall-templates";
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -8,7 +8,6 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const PREVIEW = { cx: 32, cy: 32, box: 64 };
 const round = (n) => Number(n.toFixed(2));
 const rad = (deg) => (deg * Math.PI) / 180;
-const norm360 = (deg) => (((Math.round(deg)) % 360) + 360) % 360;
 
 // Вершины формы для превью. Размеры фиксированы и подобраны так, чтобы повёрнутые
 // крайние точки не выходили за viewBox (расстояние от центра < 32). mirror отражает
@@ -16,6 +15,10 @@ const norm360 = (deg) => (((Math.round(deg)) % 360) + 360) % 360;
 // перенумеровываются, поэтому набор выключенных граней остаётся корректным.
 function shapeVerts(shape, rotationRad, mirror, sides, segments) {
   const base = { cx: PREVIEW.cx, cy: PREVIEW.cy, rotation: rotationRad, mirror, sides, segments };
+  if (SHAPES[shape]?.kind === "arc") {
+    base.gapStart = rad(game.settings.get(MODULE_ID, "gapStart"));
+    base.gapSize = rad(game.settings.get(MODULE_ID, "gapSize"));
+  }
   if (shape === "square") return buildShapeVertices(shape, { ...base, hw: 20, hh: 20 });
   if (shape === "rectangle") return buildShapeVertices(shape, { ...base, hw: 24, hh: 14 });
   if (shape === "ellipse") return buildShapeVertices(shape, { ...base, hw: 28, hh: 16 });
@@ -54,8 +57,11 @@ export class WallTemplatePalette extends HandlebarsApplicationMixin(ApplicationV
     const mirror = game.settings.get(MODULE_ID, "mirror");
     const sides = game.settings.get(MODULE_ID, "polygonSides");
     const segments = game.settings.get(MODULE_ID, "arcSegments");
-    const verts = shapeVerts(activeShape, rad(rotation), mirror, sides, segments);
+    const gapSize = game.settings.get(MODULE_ID, "gapSize");
+    const isArc = SHAPES[activeShape]?.kind === "arc";
+    const { verts, closed } = shapeVerts(activeShape, rad(rotation), mirror, sides, segments);
     const disabled = new Set(game.settings.get(MODULE_ID, "disabledEdges"));
+    const edgeCount = closed ? verts.length : verts.length - 1;
 
     return {
       shapes: Object.values(SHAPES).sort(byOrder).map((s) => ({
@@ -63,15 +69,17 @@ export class WallTemplatePalette extends HandlebarsApplicationMixin(ApplicationV
         label: game.i18n.localize(`WALLTEMPLATES.Shape.${s.id}`),
         active: s.id === activeShape
       })),
-      rotation, mirror, sides, segments,
+      rotation, mirror, sides, segments, gapSize,
+      gapStart: game.settings.get(MODULE_ID, "gapStart"),
       showSides: activeShape === "polygon",
-      showSegments: activeShape === "circle" || activeShape === "ellipse",
+      showSegments: isArc,
+      showGap: isArc,
       showWidth: activeShape === "ray",
       width: game.settings.get(MODULE_ID, "rayWidth"),
-      // у круга нет ориентации, у луча её задаёт протяжка — поворот/зеркало не нужны.
-      canRotate: activeShape !== "circle" && activeShape !== "ray",
-      edges: verts.map((v, i) => {
-        const w = verts[(i + 1) % verts.length];
+      // У луча ориентацию задаёт протяжка; у круга она осмысленна только при вырезе.
+      canRotate: activeShape !== "ray" && (activeShape !== "circle" || gapSize > 0),
+      edges: Array.from({ length: edgeCount }, (_, i) => {
+        const v = verts[i], w = verts[(i + 1) % verts.length];
         return { i, x1: round(v.x), y1: round(v.y), x2: round(w.x), y2: round(w.y), disabled: disabled.has(i) };
       })
     };
@@ -94,9 +102,14 @@ export class WallTemplatePalette extends HandlebarsApplicationMixin(ApplicationV
     this.#bindNumber(root, "arcSegments", (v) => Math.clamp(Math.round(v) || 6, 6, 96), true);
     this.#bindNumber(root, "rotation", (v) => norm360(v));
     this.#bindNumber(root, "rayWidth", (v) => Math.clamp(v || 1, 0.5, 20));
+    this.#bindNumber(root, "gapStart", (v) => norm360(v), true);
+    this.#bindNumber(root, "gapSize", (v) => Math.clamp(Math.round(v) || 0, 0, 359), true);
 
     const svg = root.querySelector(".wt-preview");
-    if (svg) this.#wirePaint(svg);
+    if (svg) {
+      this.#wirePaint(svg);
+      this.#wireRotate(svg);
+    }
   }
 
   // resetEdges=true — при смене числа сегментов забываем выключенные (индексы смещаются).
@@ -142,6 +155,7 @@ export class WallTemplatePalette extends HandlebarsApplicationMixin(ApplicationV
     };
 
     svg.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
       edges = readEdges();
       const i = nearest(toViewBox(ev));
       if (i === null) return;
@@ -160,6 +174,64 @@ export class WallTemplatePalette extends HandlebarsApplicationMixin(ApplicationV
       this.render();
     };
     svg.addEventListener("pointerup", finish);
+    svg.addEventListener("pointercancel", finish);
+  }
+
+  // Зажатая правая кнопка на превью вращает фигуру за курсором вокруг центра; угол
+  // сохраняется в настройку при отпускании. Во время жеста рёбра перерисовываются по
+  // пересчитанным вершинам: css-поворот группы не годится, отражённая фигура вращалась бы
+  // в обратную сторону (mirror применяется после rotation).
+  #wireRotate(svg) {
+    let rotating = false, rot0 = 0, angle0 = 0, value = 0;
+
+    const angleAt = (ev) => {
+      const r = svg.getBoundingClientRect();
+      const x = ((ev.clientX - r.left) / r.width) * PREVIEW.box;
+      const y = ((ev.clientY - r.top) / r.height) * PREVIEW.box;
+      return Math.atan2(y - PREVIEW.cy, x - PREVIEW.cx);
+    };
+    const redraw = (deg) => {
+      const shape = game.settings.get(MODULE_ID, "activeShape");
+      const { verts } = shapeVerts(
+        shape, rad(deg),
+        game.settings.get(MODULE_ID, "mirror"),
+        game.settings.get(MODULE_ID, "polygonSides"),
+        game.settings.get(MODULE_ID, "arcSegments")
+      );
+      svg.querySelectorAll("[data-edge]").forEach((g) => {
+        const i = Number(g.dataset.edge);
+        const v = verts[i], w = verts[(i + 1) % verts.length];
+        g.querySelectorAll("line").forEach((ln) => {
+          ln.setAttribute("x1", round(v.x));
+          ln.setAttribute("y1", round(v.y));
+          ln.setAttribute("x2", round(w.x));
+          ln.setAttribute("y2", round(w.y));
+        });
+      });
+    };
+
+    svg.addEventListener("contextmenu", (ev) => ev.preventDefault());
+    svg.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 2) return;
+      const shape = game.settings.get(MODULE_ID, "activeShape");
+      if (shape === "ray" || (shape === "circle" && !game.settings.get(MODULE_ID, "gapSize"))) return;
+      rotating = true;
+      rot0 = value = game.settings.get(MODULE_ID, "rotation");
+      angle0 = angleAt(ev);
+      svg.setPointerCapture(ev.pointerId);
+    });
+    svg.addEventListener("pointermove", (ev) => {
+      if (!rotating) return;
+      value = norm360(rot0 + ((angleAt(ev) - angle0) * 180) / Math.PI);
+      redraw(value);
+    });
+    const finish = async () => {
+      if (!rotating) return;
+      rotating = false;
+      await game.settings.set(MODULE_ID, "rotation", value);
+      this.render();
+    };
+    svg.addEventListener("pointerup", (ev) => { if (ev.button === 2) finish(); });
     svg.addEventListener("pointercancel", finish);
   }
 
