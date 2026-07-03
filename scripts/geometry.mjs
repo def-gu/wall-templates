@@ -54,7 +54,6 @@ export function ellipsePoints({ cx, cy, rx, ry, rotation = 0, segments, gapStart
   return { verts, closed: false };
 }
 
-// Ближайшая точка отрезка AB к точке P (проекция с зажимом параметра в [0,1]).
 export function closestPointOnSegment(p, a, b) {
   const abx = b.x - a.x;
   const aby = b.y - a.y;

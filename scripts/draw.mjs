@@ -7,11 +7,10 @@ const rad = (deg) => (deg * Math.PI) / 180;
 const PREVIEW_COLOR = 0xff6400;
 
 // Порог привязки к стенам в пикселях = доля клетки из настройки (общий и для snapTemplate,
-// и для snapRegular). Дефолт настройки заметно меньше половины клетки.
+// и для snapRegular).
 const snapThreshold = () => canvas.dimensions.size * game.settings.get(MODULE_ID, "snapDistance");
 
-// Ближайшая точка на каком-либо отрезке существующей стены в пределах порога. Дальние стены
-// отсекаем по bbox. null — если ничего ближе порога нет.
+// Ближайшая точка на каком-либо отрезке существующей стены; null — если ничего ближе порога.
 function nearestWallPoint(p) {
   const thr = snapThreshold();
   let best = null, bestD = thr;

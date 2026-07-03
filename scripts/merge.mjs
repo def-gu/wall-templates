@@ -91,7 +91,6 @@ function kindLabel(d) {
   return null; // незнакомая комбинация
 }
 
-// Приоритет типа из таблицы (по умолчанию DEFAULT_PRIORITIES; незнакомый тип — как обычная).
 function priorityOf(d, priorities) {
   const label = kindLabel(d);
   return (label && priorities[label] != null) ? priorities[label] : (priorities.normal ?? 1);
