@@ -1,0 +1,79 @@
+{
+  "WALLTEMPLATES": {
+    "Shape": {
+      "Label": "Shape",
+      "circle": "Circle",
+      "ellipse": "Ellipse",
+      "square": "Square",
+      "rectangle": "Rectangle",
+      "polygon": "Polygon",
+      "ray": "Ray"
+    },
+    "Preset": {
+      "normal": "Normal",
+      "terrain": "Terrain",
+      "ethereal": "Ethereal",
+      "invisible": "Invisible",
+      "door": "Door",
+      "secret": "Secret door",
+      "window": "Window"
+    },
+    "Conflict": {
+      "Title": "Collinear wall conflict",
+      "Intro": "Overlapping collinear walls of equal priority. Choose what each overlap should become:",
+      "Apply": "Apply",
+      "Cancel": "Leave as is",
+      "Generic": "Wall"
+    },
+    "Priority": {
+      "Title": "Wall type priorities",
+      "Intro": "Higher priority wins: on overlap it carves lower-priority types with no prompt. Equal priority between different types makes a disputed span — then the resolution dialog appears.",
+      "Hint": "Wall type priorities for merging",
+      "Save": "Save",
+      "Reset": "Reset"
+    },
+    "Tool": {
+      "Open": "Wall Templates",
+      "Settings": "Wall Tool Settings"
+    },
+    "Palette": {
+      "Title": "Wall Templates",
+      "Sides": "Sides",
+      "Rotation": "Rotation",
+      "PreviewHint": "Tap an edge to toggle it · sweep to paint several",
+      "Segments": "Segments",
+      "Rotate90": "90°",
+      "Mirror": "Mirror",
+      "Width": "Width (cells)"
+    },
+    "Settings": {
+      "Title": "Settings",
+      "interceptTemplates": "Intercept drawing for templates",
+      "interceptTemplatesHint": "While enabled and the templates palette is open, dragging on the canvas draws a shape instead of a plain wall.",
+      "snapTemplate": "Snap template to walls",
+      "snapTemplateHint": "Shifts the whole template toward the nearest wall without distorting its shape, leaving no gap.",
+      "drawOver": "Draw over walls",
+      "drawOverHint": "With a drawing tool active, clicking an existing wall builds a new point on top instead of selecting it. Wall selection stays in the Select tool.",
+      "snapRegular": "Snap to nearest wall point",
+      "snapRegularHint": "When drawing normally, pulls new wall endpoints onto the nearest point of an existing wall segment (any point on the line, not just vertices).",
+      "snapDistance": "Snap radius (in cells)",
+      "snapDistanceHint": "How close both wall snaps (template and regular) engage. 1.0 = one full cell.",
+      "autoMerge": "Auto-merge collinear",
+      "autoMergeHint": "After any wall is created (template or manual), merges collinear walls and removes overlaps.",
+      "forceSnapVertices": "Snap to grid vertices (Foundry)",
+      "forceSnapVerticesHint": "Foundry's native toggle: snap points to grid vertices. The duplicate toolbar button is hidden.",
+      "quickdoors": "Quick Doors",
+      "quickdoorsHint": "Quick Doors module: click a wall to place a door/window. The duplicate toolbar button is hidden.",
+      "dragtogether": "Drag points together",
+      "dragtogetherHint": "MWE: dragging a wall endpoint also moves every wall sharing that point.",
+      "drawwall": "Freehand wall drawing",
+      "drawwallHint": "MWE: dragging draws a freehand polyline wall following the cursor instead of a single segment.",
+      "togglewalls": "Toggle wall visibility",
+      "togglewallsHint": "MWE: keep walls visible over the scene even when the walls layer is not active.",
+      "MergeAll": "Merge collinear across the map"
+    },
+    "Notify": {
+      "Merged": "Merge: removed {deleted}, created {created}."
+    }
+  }
+}

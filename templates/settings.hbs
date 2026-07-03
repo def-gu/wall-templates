@@ -1,0 +1,18 @@
+<div class="wt-settings-body">
+  {{#each toggles}}
+  <div class="wt-toggle-row" data-tooltip="{{this.hint}}">
+    <span class="wt-toggle-text">{{this.label}}</span>
+    {{#if this.help}}<button type="button" class="wt-help" data-action="priorities" data-tooltip="{{localize "WALLTEMPLATES.Priority.Hint"}}">?</button>{{/if}}
+    <label class="wt-toggle">
+      <input type="checkbox" data-toggle="{{this.id}}" data-kind="{{this.kind}}" {{#if this.checked}}checked{{/if}}>
+      <span class="wt-toggle-track"><span class="wt-toggle-thumb"></span></span>
+    </label>
+  </div>
+  {{/each}}
+  <label class="wt-slider" data-tooltip="{{snapDistanceHint}}">
+    <span class="wt-slider-text">{{snapDistanceText}}</span>
+    <input type="range" name="snapDistance" min="0.05" max="1" step="0.05" value="{{snapDistance}}">
+    <span class="wt-slider-value">{{snapDistanceLabel}}</span>
+  </label>
+  <button type="button" class="wt-merge-all" data-action="mergeAll">{{localize "WALLTEMPLATES.Settings.MergeAll"}}</button>
+</div>

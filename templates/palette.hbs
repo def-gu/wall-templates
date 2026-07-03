@@ -1,0 +1,52 @@
+<div class="wt-body">
+  <div class="wt-row wt-selects">
+    <select name="shape" data-tooltip="{{localize "WALLTEMPLATES.Shape.Label"}}">
+      {{#each shapes}}
+      <option value="{{this.id}}" {{#if this.active}}selected{{/if}}>{{this.label}}</option>
+      {{/each}}
+    </select>
+  </div>
+
+  <div class="wt-edit">
+    <svg class="wt-preview" viewBox="0 0 64 64" data-tooltip="{{localize "WALLTEMPLATES.Palette.PreviewHint"}}">
+      <g class="wt-edges">
+        {{#each edges}}
+        <g class="wt-edge {{#if this.disabled}}off{{/if}}" data-edge="{{this.i}}">
+          <line class="wt-edge-line" x1="{{this.x1}}" y1="{{this.y1}}" x2="{{this.x2}}" y2="{{this.y2}}"/>
+          <line class="wt-edge-hit"  x1="{{this.x1}}" y1="{{this.y1}}" x2="{{this.x2}}" y2="{{this.y2}}"/>
+        </g>
+        {{/each}}
+      </g>
+    </svg>
+    <div class="wt-fields">
+      {{#if showSides}}
+      <label class="wt-field">
+        <span>{{localize "WALLTEMPLATES.Palette.Sides"}}</span>
+        <input type="number" name="polygonSides" min="3" max="12" step="1" value="{{sides}}">
+      </label>
+      {{/if}}
+      {{#if showSegments}}
+      <label class="wt-field">
+        <span>{{localize "WALLTEMPLATES.Palette.Segments"}}</span>
+        <input type="number" name="arcSegments" min="6" max="96" step="1" value="{{segments}}">
+      </label>
+      {{/if}}
+      {{#if showWidth}}
+      <label class="wt-field">
+        <span>{{localize "WALLTEMPLATES.Palette.Width"}}</span>
+        <input type="number" name="rayWidth" min="0.5" max="20" step="0.5" value="{{width}}">
+      </label>
+      {{/if}}
+      {{#if canRotate}}
+      <label class="wt-field">
+        <span>{{localize "WALLTEMPLATES.Palette.Rotation"}}</span>
+        <input type="number" name="rotation" min="0" max="359" step="1" value="{{rotation}}">
+      </label>
+      <div class="wt-buttons">
+        <button type="button" data-action="rotate90">{{localize "WALLTEMPLATES.Palette.Rotate90"}}</button>
+        <button type="button" data-action="mirror" class="{{#if mirror}}active{{/if}}">{{localize "WALLTEMPLATES.Palette.Mirror"}}</button>
+      </div>
+      {{/if}}
+    </div>
+  </div>
+</div>
