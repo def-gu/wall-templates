@@ -1,6 +1,6 @@
 // Чистые функции построения вершин. Точка — {x, y}; единицы задаёт вызывающий
 // (пиксели сцены при рисовании, пиксели viewBox при превью). rotation — в радианах.
-// База −90°: при rotation 0 первая вершина смотрит ВВЕРХ (для любого n), а не вправо —
+// База −90°: при rotation 0 первая вершина смотрит вверх (для любого n), а не вправо —
 // иначе «вершину сверху» приходилось ловить вращением вручную.
 
 export function regularPolygon({ cx, cy, r, sides, rotation = 0 }) {
@@ -27,7 +27,7 @@ export function rectangleVerts({ cx, cy, hw, hh, rotation = 0 }) {
 // Точки вдоль эллипса (круг = частный случай rx === ry), ломаной из `segments` звеньев.
 // Вырез [gapStart, gapStart+gapSize] (в параметре θ, радианы) НЕ строится. rotation
 // поворачивает всю фигуру вместе с вырезом. Возвращает {verts, closed}: closed=true —
-// замкнутый контур (gapSize<=0); иначе открытая дуга. `segments` — звенья ПОЛНОЙ фигуры,
+// замкнутый контур (gapSize<=0); иначе открытая дуга. `segments` — звенья полной фигуры,
 // для дуги берётся пропорциональная доля (это и есть «сложность» = число стен).
 export function ellipsePoints({ cx, cy, rx, ry, rotation = 0, segments, gapStart = 0, gapSize = 0 }) {
   const seg = Math.max(3, Math.round(segments));

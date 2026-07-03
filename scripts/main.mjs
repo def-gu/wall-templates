@@ -112,7 +112,7 @@ Hooks.on("renderSceneControls", (application) => {
   if (WT.settings?.rendered) WT.settings.render();
 });
 
-// Авто-слияние коллинеарных — глобально для ВСЕГО рисования стен (и шаблоны, и обычные).
+// Авто-слияние коллинеарных — глобально для всего рисования стен (и шаблоны, и обычные).
 // Слушаем создание стен и сводим коллинеарные на затронутых прямых. Свои же создания из
 // слияния помечены wtSource:"merge" — их пропускаем, чтобы не зациклиться.
 let pendingSeeds = [];
@@ -129,7 +129,7 @@ function scheduleMerge(c) {
 }
 Hooks.on("createWall", (doc, options, userId) => {
   if (userId !== game.user?.id) return;
-  // Отмена/возврат (ctrl+z/ctrl+y) помечаются isUndo — НЕ сливаем, иначе undo пересоздаёт
+  // Отмена/возврат (ctrl+z/ctrl+y) помечаются isUndo — не сливаем, иначе undo пересоздаёт
   // стену, мы её снова сливаем, удаление падает в историю — и получается зацикливание.
   if (options?.isUndo) return;
   if (options?.wtSource === "merge") return;
