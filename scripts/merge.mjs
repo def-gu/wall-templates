@@ -42,30 +42,24 @@ function dataOf(d) {
   return o;
 }
 
-export function unionIntervals(ivs) {
+function mergeIntervals(ivs, slack) {
   const a = ivs.map((i) => [Math.min(i[0], i[1]), Math.max(i[0], i[1])]).sort((p, q) => p[0] - q[0]);
   const out = [];
   for (const iv of a) {
     const last = out[out.length - 1];
-    if (last && iv[0] <= last[1] - EPS) last[1] = Math.max(last[1], iv[1]); // сливаем только при реальном нахлёсте
+    if (last && iv[0] <= last[1] + slack) last[1] = Math.max(last[1], iv[1]);
     else out.push([iv[0], iv[1]]);
   }
   return out;
 }
 
+// Сливает только при реальном нахлёсте (стык с зазором < EPS — ещё не нахлёст).
+export const unionIntervals = (ivs) => mergeIntervals(ivs, -EPS);
+
 // Как unionIntervals, но сливает и СОПРИКАСАЮЩИЕСЯ интервалы (зазор ≤ EPS). Нужно при сборке
 // покрытия одного типа: sweep дробит сплошной участок на стыковые куски на каждом разбиении —
 // их надо вновь сшить, иначе одна стена пересоздаётся как несколько.
-export function joinIntervals(ivs) {
-  const a = ivs.map((i) => [Math.min(i[0], i[1]), Math.max(i[0], i[1])]).sort((p, q) => p[0] - q[0]);
-  const out = [];
-  for (const iv of a) {
-    const last = out[out.length - 1];
-    if (last && iv[0] <= last[1] + EPS) last[1] = Math.max(last[1], iv[1]);
-    else out.push([iv[0], iv[1]]);
-  }
-  return out;
-}
+export const joinIntervals = (ivs) => mergeIntervals(ivs, EPS);
 
 export function subtractIntervals(iv, holes) {
   let segs = [[Math.min(iv[0], iv[1]), Math.max(iv[0], iv[1])]];
