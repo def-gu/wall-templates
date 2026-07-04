@@ -1,21 +1,23 @@
-// Авто-слияние коллинеарных стен. Идея (sweep по 1D): стены одной прямой проецируем в
-// интервалы по t вдоль направления прямой и разрешаем перекрытия по приоритету типа:
-//   - на участке побеждает тип с наибольшим приоритетом, ниже-приоритетные вырезаются
-//     (дверь/окно (100) над обычной стеной (10) => проём/окно, стена делится);
-//   - одинаковый тип с перекрытием объединяется (убирается дубликат/нахлёст);
-//   - равный максимум у разных типов => участок спорный (конфликт): тип не угадываем,
-//     а спрашиваем у пользователя (диалог), и его выбор кладём на участок.
-// Итог сверяем с исходными: совпавшие по [интервал+тип] оставляем, прочие — пересоздаём.
-// Чистые функции (planGroup/priorityOf/sweep/интервалы) тестируются вне Foundry.
+// Auto-merge of collinear walls. The idea (a 1D sweep): walls of the same line are
+// projected into t-intervals along the line direction, and overlaps are resolved by
+// type priority:
+//   - on a segment the type with the highest priority wins, lower-priority ones are
+//     cut out (door/window (100) over a plain wall (10) => opening/window, the wall splits);
+//   - the same type with an overlap is united (removes duplicates/overlaps);
+//   - an equal maximum across different types => the segment is contested (conflict):
+//     the type is not guessed but asked from the user (dialog), and their choice is applied.
+// The result is compared with the originals: matches by [interval+type] are kept,
+// the rest are recreated.
+// The pure functions (planGroup/priorityOf/sweep/intervals) are testable outside Foundry.
 
 const MODULE_ID = "wall-templates";
-const EPS = 1.0; // допуск в пикселях (координаты стен не целые)
-const PROXIMITY = 30; // CONST.WALL_SENSE_TYPES.PROXIMITY — признак окна
+const EPS = 1.0; // pixel tolerance (wall coordinates are not integral)
+const PROXIMITY = 30; // CONST.WALL_SENSE_TYPES.PROXIMITY, marks a window
 
-// Все распознаваемые типы и их приоритеты по умолчанию. Двери/окна выше обычных стен —
-// поэтому над стеной они режут проём/окно без вопросов; обычные стены между собой равны,
-// двери/окна между собой равны — там и возникает спорная ситуация (диалог). Пользователь
-// может переназначить приоритеты (значок «?» у авто-слияния).
+// All recognized types and their default priorities. Doors/windows rank above plain
+// walls, so over a wall they cut an opening/window without questions; plain walls are
+// equal among themselves, and so are doors/windows — that is where contested segments
+// (the dialog) come from. The user can reassign priorities (the "?" icon of auto-merge).
 export const WALL_KINDS = ["normal", "terrain", "invisible", "ethereal", "door", "secret", "window"];
 export const DEFAULT_PRIORITIES = { normal: 1, terrain: 1, invisible: 1, ethereal: 1, door: 2, secret: 2, window: 2 };
 const getPriorities = () => ({ ...DEFAULT_PRIORITIES, ...(game.settings.get(MODULE_ID, "priorities") ?? {}) });
@@ -24,8 +26,8 @@ function lineOf(c) {
   let dx = c[2] - c[0], dy = c[3] - c[1];
   const len = Math.hypot(dx, dy) || 1;
   dx /= len; dy /= len;
-  if (dy < -1e-9 || (Math.abs(dy) < 1e-9 && dx < 0)) { dx = -dx; dy = -dy; } // снять знак направления
-  const perp = dx * c[1] - dy * c[0]; // a·n, n=(-dy,dx) — общий для всей прямой
+  if (dy < -1e-9 || (Math.abs(dy) < 1e-9 && dx < 0)) { dx = -dx; dy = -dy; } // strip the direction sign
+  const perp = dx * c[1] - dy * c[0]; // a·n, n=(-dy,dx), shared by the whole line
   return { dx, dy, perp };
 }
 
@@ -33,8 +35,8 @@ const proj = (L, x, y) => L.dx * x + L.dy * y;
 const pt = (L, t) => ({ x: -L.perp * L.dy + t * L.dx, y: L.perp * L.dx + t * L.dy });
 
 const kindSig = (d) => `${d.move}|${d.sight}|${d.sound}|${d.light}|${d.door ?? 0}|${d.ds ?? 0}|${d.dir ?? 0}`;
-// В v13 у стены поле threshold есть всегда (объект с null-полями), поэтому его наличие само по
-// себе ничего не значит — окном делает только заданная дистанция (не-null) или PROXIMITY-обзор.
+// In v13 a wall always has the threshold field (an object with null members), so its mere
+// presence means nothing — only a set distance (non-null) or PROXIMITY sight makes a window.
 const hasThreshold = (t) => !!t && (t.light != null || t.sight != null || t.sound != null);
 function dataOf(d) {
   const o = { light: d.light, move: d.move, sight: d.sight, sound: d.sound, dir: d.dir ?? 0, door: d.door ?? 0, ds: d.ds ?? 0 };
@@ -53,12 +55,13 @@ function mergeIntervals(ivs, slack) {
   return out;
 }
 
-// Сливает только при реальном нахлёсте (стык с зазором < EPS — ещё не нахлёст).
+// Merges only on a real overlap (a joint with a gap < EPS is not an overlap yet).
 export const unionIntervals = (ivs) => mergeIntervals(ivs, -EPS);
 
-// Как unionIntervals, но сливает и соприкасающиеся интервалы (зазор ≤ EPS). Нужно при сборке
-// покрытия одного типа: sweep дробит сплошной участок на стыковые куски на каждом разбиении —
-// их надо вновь сшить, иначе одна стена пересоздаётся как несколько.
+// Like unionIntervals, but also merges touching intervals (gap ≤ EPS). Needed when
+// assembling the coverage of one type: the sweep chops a solid stretch into abutting
+// pieces at every breakpoint — they must be stitched back, or one wall gets recreated
+// as several.
 export const joinIntervals = (ivs) => mergeIntervals(ivs, EPS);
 
 export function subtractIntervals(iv, holes) {
@@ -76,9 +79,9 @@ export function subtractIntervals(iv, holes) {
   return segs.filter((s) => s[1] - s[0] > EPS);
 }
 
-// Имя типа стены по данным документа (отдельного поля типа у стен нет). Совпадает с типами
-// штатных инструментов Foundry (см. activeWallData в draw.mjs). Используется и для подписи в
-// диалоге, и для приоритета.
+// Wall type name derived from document data (walls have no dedicated type field).
+// Matches the types of the stock Foundry tools (see activeWallData in draw.mjs).
+// Used both for the dialog label and for the priority.
 function kindLabel(d) {
   const move = d.move ?? 20, sight = d.sight ?? 20, sound = d.sound ?? 20, light = d.light ?? 20;
   if ((d.door ?? 0) === 1) return "door";
@@ -88,7 +91,7 @@ function kindLabel(d) {
   if (sight === 0 && sound === 0 && light === 0) return "invisible";
   if (sight === 10 || sound === 10) return "terrain";
   if (move === 20 && sight === 20 && sound === 20 && light === 20) return "normal";
-  return null; // незнакомая комбинация
+  return null; // unrecognized combination
 }
 
 function priorityOf(d, priorities) {
@@ -96,8 +99,9 @@ function priorityOf(d, priorities) {
   return (label && priorities[label] != null) ? priorities[label] : (priorities.normal ?? 1);
 }
 
-// Варианты выбора для спорного участка: участники-победители. Единственное добавление —
-// для пары невидимая+бесплотная даём ещё «обычную» (их свойства в сумме = обычная стена).
+// Choice options for a contested segment: the winning participants. The only addition:
+// for the invisible+ethereal pair we also offer "normal" (their properties combined
+// equal a plain wall).
 function conflictOptions(winners) {
   const opts = winners.map((w) => ({ key: w.sig, presetId: kindLabel(w.data), data: w.data }));
   const labels = new Set(winners.map((w) => kindLabel(w.data)));
@@ -108,8 +112,8 @@ function conflictOptions(winners) {
   return opts;
 }
 
-// Разбиение на элементарные участки между всеми концами интервалов; для каждого — кто его
-// покрывает.
+// Split into elementary segments between all interval endpoints; for each, record who
+// covers it.
 function sweepRegions(its) {
   const bps = [...new Set(its.flatMap((i) => [i.lo, i.hi]))].sort((a, b) => a - b);
   const out = [];
@@ -123,12 +127,12 @@ function sweepRegions(its) {
   return out;
 }
 
-// docs: плоские объекты {id, c:[x0,y0,x1,y1], move,sight,sound,light,door,ds,dir,threshold?}.
-// priorities: таблица приоритетов по типам. choices: { [conflictKey]: chosenOptionKey }.
-// Конфликты группируются по набору спорных типов (ключ — отсортированные подписи), а не по
-// координатам участка: один выбор применяется ко всем участкам этой же комбинации типов.
-// Возвращает { deleteIds, create, conflicts }. Пока есть неразрешённые конфликты — группу не
-// трогаем (deleteIds/create пусты), а отдаём их в conflicts для диалога.
+// docs: flat objects {id, c:[x0,y0,x1,y1], move,sight,sound,light,door,ds,dir,threshold?}.
+// priorities: the per-type priority table. choices: { [conflictKey]: chosenOptionKey }.
+// Conflicts are grouped by the set of contested types (the key is the sorted signatures),
+// not by segment coordinates: one choice applies to every segment with the same type combo.
+// Returns { deleteIds, create, conflicts }. While unresolved conflicts remain, the group is
+// left untouched (deleteIds/create are empty) and they are handed to the dialog via conflicts.
 export function planGroup(docs, choices = {}, priorities = DEFAULT_PRIORITIES) {
   const L = lineOf(docs[0].c);
   const its = docs.map((d) => {
@@ -143,7 +147,7 @@ export function planGroup(docs, choices = {}, priorities = DEFAULT_PRIORITIES) {
     const maxPrio = Math.max(...r.cover.map((i) => i.prio));
     const winners = [...new Map(r.cover.filter((i) => i.prio === maxPrio).map((i) => [i.sig, i])).values()];
     if (winners.length === 1) { assign.push({ lo: r.lo, hi: r.hi, sig: winners[0].sig, data: winners[0].data }); continue; }
-    const key = winners.map((w) => w.sig).sort().join("~"); // по набору типов, не по месту
+    const key = winners.map((w) => w.sig).sort().join("~"); // by type set, not by place
     const options = conflictOptions(winners);
     const chosen = choices[key] && options.find((o) => o.key === choices[key]);
     if (chosen) assign.push({ lo: r.lo, hi: r.hi, sig: chosen.key, data: chosen.data });
@@ -175,10 +179,11 @@ export function planGroup(docs, choices = {}, priorities = DEFAULT_PRIORITIES) {
   return { deleteIds, create, conflicts: [] };
 }
 
-// Коллинеарность двух отрезков по допуску, а не по хешу: оба конца каждого отрезка должны
-// лежать в пределах PERP_TOL от прямой другого. Хеш по углу+смещению (lineKey) разваливался
-// на диагоналях — из-за округления концов до целых наклон чуть «гулял», и реально коллинеарные
-// диагональные куски попадали в разные корзины и не сливались. Допуск этого лишён.
+// Collinearity of two segments by tolerance, not by hash: both ends of each segment must
+// lie within PERP_TOL of the other's line. An angle+offset hash (lineKey) fell apart on
+// diagonals — endpoint rounding to integers made the slope drift slightly, so genuinely
+// collinear diagonal pieces landed in different buckets and never merged. The tolerance
+// has no such failure mode.
 const PERP_TOL = 1.5; // px
 const distToLine = (L, x, y) => Math.abs(L.dx * y - L.dy * x - L.perp);
 function collinear(ca, cb) {
@@ -188,9 +193,9 @@ function collinear(ca, cb) {
   return distToLine(B, ca[0], ca[1]) <= PERP_TOL && distToLine(B, ca[2], ca[3]) <= PERP_TOL;
 }
 
-// Связные компоненты по коллинеарности (BFS). seeds — координаты только что нарисованных
-// стен: тогда возвращаем лишь компоненты, которых они касаются (после рисовки нужно тронуть
-// только её прямые). Без seeds — все компоненты (кнопка «слить на всей карте»).
+// Connected components by collinearity (BFS). seeds are the coordinates of just-drawn
+// walls: then only components they touch are returned (after drawing, only its lines
+// need attention). Without seeds — all components (the "merge whole map" button).
 export function clusterCollinear(docs, seeds = null) {
   const seedKeys = seeds && new Set(seeds.map((c) => c.join(",")));
   const isSeed = (d) => seedKeys.has(d.c.join(","));
@@ -215,22 +220,23 @@ export function clusterCollinear(docs, seeds = null) {
   return clusters;
 }
 
-// wtSource:"merge" — метка, чтобы хук авто-слияния (createWall) не зациклился на наших стенах.
+// wtSource:"merge" marks our walls so the auto-merge hook (createWall) does not loop on them.
 async function applyMerge(del, cre) {
   if (del.length) await canvas.scene.deleteEmbeddedDocuments("Wall", del);
   if (cre.length) await canvas.scene.createEmbeddedDocuments("Wall", cre, { wtSource: "merge" });
 }
 
-// seeds — координаты нарисованных стен (слияние затрагивает только их прямые). Без seeds —
-// вся карта (кнопка). Бесспорные кластеры сливаем сразу; спорные собираем и решаем одним
-// диалогом, затем применяем выбор. Любая ошибка в кластере не валит остальные.
+// seeds are the coordinates of drawn walls (the merge touches only their lines). Without
+// seeds — the whole map (the button). Uncontested clusters merge right away; contested
+// ones are collected and resolved with a single dialog, then the choice is applied.
+// Any error in one cluster does not take down the others.
 export async function mergeCollinear({ seeds = null } = {}) {
   const priorities = getPriorities();
   const docs = canvas.walls.placeables.map((w) => w.document);
   const clusters = clusterCollinear(docs, seeds).filter((g) => g.length >= 2);
 
   const del = [], cre = [], pending = [];
-  const conflictsByKey = new Map(); // одна строка диалога на набор спорных типов
+  const conflictsByKey = new Map(); // one dialog row per set of contested types
   for (const g of clusters) {
     let p;
     try { p = planGroup(g, {}, priorities); } catch (e) { console.error("wall-templates | planGroup", e); continue; }
@@ -259,17 +265,18 @@ export async function mergeCollinear({ seeds = null } = {}) {
   return { deleted, created };
 }
 
-// Один диалог: по строке на каждый набор спорных типов. Строка подписана самими типами
-// («Невидимая ↔ Бесплотная»), а выпадающий список — чем заменить пересечение. Возвращает
-// { [conflictKey]: optionKey } или null (отмена/закрытие). Диалог не тестируется вне Foundry —
-// поэтому обёрнут в try; при сбое конфликты не разрешаются (стены остаются как есть).
+// A single dialog: one row per set of contested types. The row is labeled by the types
+// themselves ("Invisible ↔ Ethereal"), and the drop-down picks what replaces the overlap.
+// Returns { [conflictKey]: optionKey } or null (cancel/close). The dialog is not testable
+// outside Foundry, hence the try wrapper; on failure conflicts stay unresolved (walls are
+// left as they are).
 async function promptConflicts(conflicts) {
   const loc = (id) => id ? game.i18n.localize(`WALLTEMPLATES.Preset.${id}`)
     : game.i18n.localize("WALLTEMPLATES.Conflict.Generic");
-  // участники конфликта — это опции без добавленной «обычной» (которая бывает только у
-  // невидимая+бесплотная); подписываем строку первыми двумя типами набора.
+  // The conflict participants are the options minus the added "normal" (which only the
+  // invisible+ethereal pair gets); the row is labeled by the set's first types.
   const rows = conflicts.map((cf) => {
-    const parts = cf.key.split("~").length; // число спорных типов
+    const parts = cf.key.split("~").length; // number of contested types
     const names = cf.options.slice(0, parts).map((o) => loc(o.presetId)).join(" ↔ ");
     const opts = cf.options.map((o) => `<option value="${o.key}">${loc(o.presetId)}</option>`).join("");
     return `<div class="wt-conflict-row"><span>${names}</span><select data-key="${cf.key}">${opts}</select></div>`;
