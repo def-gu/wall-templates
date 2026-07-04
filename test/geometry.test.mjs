@@ -47,6 +47,6 @@ test("circle with gap is an open arc including both endpoints", () => {
     cx: 0, cy: 0, r: 10, rotation: 0, mirror: false, segments: 24, gapStart: 0, gapSize
   });
   assert.equal(closed, false);
-  assert.equal(verts.length, 19); // 24 * (3/4) звеньев + 1
+  assert.equal(verts.length, 19); // 24 * (3/4) links + 1
   for (const v of verts) near(Math.hypot(v.x, v.y), 10, 1e-9);
 });

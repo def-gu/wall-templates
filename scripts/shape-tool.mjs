@@ -1,7 +1,8 @@
-// Реестр форм. Палитра строится итерацией по нему, поэтому новая форма — запись здесь.
-// kind определяет редактор в превью: "edged" — рёбра (поворот + выключение граней),
-// "arc" — дуга (сложность + вырез + поворот).
-// place — модель установки на холсте: "box" — рамкой, "center" — от центра, "ray" — протяжкой.
+// The shape registry. The palette is built by iterating over it, so a new shape is an
+// entry here. kind picks the preview editor: "edged" — edges (rotation + disabling
+// sides), "arc" — an arc (complexity + gap + rotation).
+// place is the canvas placement model: "box" — by frame, "center" — from the center,
+// "ray" — by drag.
 
 export const SHAPES = {};
 
@@ -15,4 +16,4 @@ registerShape("ellipse",   { order: 1, kind: "arc",   place: "box" });
 registerShape("square",    { order: 2, kind: "edged", place: "box" });
 registerShape("rectangle", { order: 3, kind: "edged", place: "box" });
 registerShape("polygon",   { order: 4, kind: "edged", place: "center" });
-registerShape("ray",        { order: 5, kind: "edged", place: "ray" }); // луч: направление от протяжки, ширина из настройки
+registerShape("ray",        { order: 5, kind: "edged", place: "ray" }); // ray: direction from the drag, width from the setting

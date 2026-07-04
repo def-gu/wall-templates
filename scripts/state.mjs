@@ -1,6 +1,6 @@
-// Лист-модуль общего состояния: main (открытие окон), draw (перехват рисования) и
-// settings-menu смотрят сюда, не импортируя друг друга. Режим рисования форм активен,
-// пока отрисована палитра шаблонов.
+// Shared-state leaf module: main (window opening), draw (drawing interception) and
+// settings-menu look here without importing each other. Shape drawing mode is active
+// while the template palette is rendered.
 export const WT = { palette: null, settings: null };
 
 export const isTemplateMode = () => WT.palette?.rendered === true;
