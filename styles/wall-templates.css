@@ -96,7 +96,7 @@
   width: 56px;
 }
 
-/* ---- Окно «Настройки инструментов стен»: список переключателей-ползунков ---- */
+/* ---- Wall tool settings window: the list of slider toggles ---- */
 
 .wall-templates-settings .window-content {
   padding: 8px;
@@ -115,7 +115,7 @@
   font-size: var(--font-size-13, 13px);
 }
 
-/* свитч одинаковой ширины в каждой строке выровнен по правому краю; «?» — слева от него */
+/* equal-width switch in every row is right-aligned; the "?" sits to its left */
 .wall-templates-settings .wt-toggle-text {
   flex: 1 1 auto;
 }
@@ -150,7 +150,7 @@
   flex: 0 0 70px;
 }
 
-/* Нативный чекбокс скрыт, его состояние отрисовывает .wt-toggle-track. */
+/* The native checkbox is hidden; its state is drawn by .wt-toggle-track. */
 .wall-templates-settings .wt-toggle input {
   position: absolute;
   opacity: 0;

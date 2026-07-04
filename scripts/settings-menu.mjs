@@ -4,12 +4,13 @@ import { EXTERNAL, availableExternals } from "./external.mjs";
 const MODULE_ID = "wall-templates";
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
-// Наши собственные глобальные переключатели (порядок = порядок показа).
+// Our own global toggles (order = display order).
 const OWNED = ["interceptTemplates", "snapTemplate", "drawOver", "snapRegular", "autoMerge"];
 
-// Единое окно настроек инструментов стен. Собирает в одном месте и наши параметры, и тогглы
-// штатного Foundry / соседних модулей (см. external.mjs), а их кнопки-дубли прячет из панели —
-// чтобы не плодить интерфейс. Внешние тогглы показываются только если их источник доступен.
+// The single wall tool settings window. Gathers in one place both our parameters and
+// the toggles of stock Foundry / neighboring modules (see external.mjs), while hiding
+// their duplicate buttons from the panel — to avoid interface sprawl. External toggles
+// appear only when their source is available.
 export class WallToolSettings extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "wall-templates-settings",
@@ -31,7 +32,7 @@ export class WallToolSettings extends HandlebarsApplicationMixin(ApplicationV2) 
     const owned = OWNED.map((id) => ({
       id, kind: "owned", label: label(id), hint: hint(id),
       checked: game.settings.get(MODULE_ID, id),
-      help: id === "autoMerge" // «?» — редактор приоритетов типов стен
+      help: id === "autoMerge" // "?" opens the wall type priority editor
     }));
     const external = availableExternals().map((e) => ({
       id: e.id, kind: "external", label: label(e.id), hint: hint(e.id),
@@ -71,8 +72,8 @@ export class WallToolSettings extends HandlebarsApplicationMixin(ApplicationV2) 
     ui.notifications.info(game.i18n.format("WALLTEMPLATES.Notify.Merged", { deleted: r.deleted, created: r.created }));
   }
 
-  // Редактор приоритетов типов стен (по «?» у авто-слияния). Выше приоритет — режет ниже без
-  // вопросов; равные у разных типов — спорный участок (диалог при слиянии).
+  // The wall type priority editor (via the auto-merge "?"). Higher priority cuts lower
+  // without questions; equal across different types — a contested segment (merge dialog).
   static async #onPriorities() {
     const cur = { ...DEFAULT_PRIORITIES, ...(game.settings.get(MODULE_ID, "priorities") ?? {}) };
     const rows = WALL_KINDS.map((k) =>
