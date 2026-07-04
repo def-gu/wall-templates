@@ -1,7 +1,7 @@
 {
   "id": "wall-templates",
   "title": "Wall Templates",
-  "description": "Генерация стен из форм (круг, прямоугольник, треугольник, полигон) с заданным типом, режимы рисования и авто-слияние коллинеарных стен.",
+  "description": "Wall generation from geometric shapes (circle, rectangle, polygon, ray) with the selected wall type, improved drawing modes and automatic merging of collinear walls.",
   "version": "0.1.0",
   "compatibility": {
     "minimum": "13",
@@ -14,11 +14,22 @@
     "styles/wall-templates.css"
   ],
   "languages": [
-    { "lang": "en", "name": "English", "path": "lang/en.json" },
-    { "lang": "ru", "name": "Русский", "path": "lang/ru.json" }
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    },
+    {
+      "lang": "ru",
+      "name": "Русский",
+      "path": "lang/ru.json"
+    }
   ],
   "authors": [
-    { "name": "def-gu", "url": "https://github.com/def-gu" }
+    {
+      "name": "def-gu",
+      "url": "https://github.com/def-gu"
+    }
   ],
   "url": "https://github.com/def-gu/wall-templates",
   "bugs": "https://github.com/def-gu/wall-templates/issues",
