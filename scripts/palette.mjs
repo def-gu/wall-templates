@@ -4,15 +4,15 @@ import { buildShapeVertices, distToSegment, norm360 } from "./geometry.mjs";
 const MODULE_ID = "wall-templates";
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
-// Геометрия превью в координатах viewBox (64×64).
+// Preview geometry in viewBox coordinates (64×64).
 const PREVIEW = { cx: 32, cy: 32, box: 64 };
 const round = (n) => Number(n.toFixed(2));
 const rad = (deg) => (deg * Math.PI) / 180;
 
-// Вершины формы для превью. Размеры фиксированы и подобраны так, чтобы повёрнутые
-// крайние точки не выходили за viewBox (расстояние от центра < 32). mirror отражает
-// фигуру по горизонтали; рёбра нумеруются по индексу вершины и при отражении не
-// перенумеровываются, поэтому набор выключенных граней остаётся корректным.
+// Shape vertices for the preview. The dimensions are fixed and chosen so that rotated
+// extreme points stay inside the viewBox (distance from the center < 32). mirror flips
+// the shape horizontally; edges are numbered by vertex index and are not renumbered on
+// mirroring, so the set of disabled edges stays valid.
 function shapeVerts(shape, rotationRad, mirror, sides, segments) {
   const base = { cx: PREVIEW.cx, cy: PREVIEW.cy, rotation: rotationRad, mirror, sides, segments };
   if (SHAPES[shape]?.kind === "arc") {
@@ -29,9 +29,9 @@ function shapeVerts(shape, rotationRad, mirror, sides, segments) {
   return buildShapeVertices(shape, { ...base, r: 26 }); // circle / polygon
 }
 
-// Палитра — единственное окно; пока она открыта, активен режим рисования форм
-// (перехват рисования в draw.mjs проверяет именно её видимость). Выбор и параметры
-// формы пишутся в client-настройки, чтобы переживать перерисовку.
+// The palette is a single window; while it is open, shape drawing mode is active (the
+// drawing interception in draw.mjs checks exactly its visibility). The shape choice and
+// parameters are written to client settings to survive re-rendering.
 export class WallTemplatePalette extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "wall-templates-palette",
@@ -76,7 +76,7 @@ export class WallTemplatePalette extends HandlebarsApplicationMixin(ApplicationV
       showGap: isArc,
       showWidth: activeShape === "ray",
       width: game.settings.get(MODULE_ID, "rayWidth"),
-      // У луча ориентацию задаёт протяжка; у круга она осмысленна только при вырезе.
+      // The ray's orientation is set by the drag; the circle's is meaningful only with a gap.
       canRotate: activeShape !== "ray" && (activeShape !== "circle" || gapSize > 0),
       edges: Array.from({ length: edgeCount }, (_, i) => {
         const v = verts[i], w = verts[(i + 1) % verts.length];
@@ -91,7 +91,7 @@ export class WallTemplatePalette extends HandlebarsApplicationMixin(ApplicationV
 
     root.querySelector('select[name="shape"]')?.addEventListener("change", async (ev) => {
       await game.settings.set(MODULE_ID, "activeShape", ev.target.value);
-      // Параметры предыдущей формы не переносим: угол/зеркало/грани — свои у каждой.
+      // The previous shape's parameters do not carry over: angle/mirror/edges are per shape.
       await game.settings.set(MODULE_ID, "disabledEdges", []);
       await game.settings.set(MODULE_ID, "rotation", 0);
       await game.settings.set(MODULE_ID, "mirror", false);
@@ -112,7 +112,7 @@ export class WallTemplatePalette extends HandlebarsApplicationMixin(ApplicationV
     }
   }
 
-  // resetEdges=true — при смене числа сегментов забываем выключенные (индексы смещаются).
+  // resetEdges=true — on a segment count change the disabled ones are forgotten (indices shift).
   #bindNumber(root, name, sanitize, resetEdges = false) {
     root.querySelector(`input[name="${name}"]`)?.addEventListener("change", async (ev) => {
       await game.settings.set(MODULE_ID, name, sanitize(Number(ev.target.value)));
@@ -121,9 +121,9 @@ export class WallTemplatePalette extends HandlebarsApplicationMixin(ApplicationV
     });
   }
 
-  // Клик переключает ближайшую к курсору грань (целиться в тонкую линию не нужно);
-  // зажать и провести — «закрасить» подряд несколько в одно состояние (его задаёт первая
-  // грань). Координаты рёбер читаем из DOM один раз на нажатии — в ходе мазка они не меняются.
+  // A click toggles the edge closest to the cursor (no need to aim at a thin line);
+  // press and sweep to "paint" several in a row into one state (set by the first edge).
+  // Edge coordinates are read from the DOM once on press — they do not change mid-stroke.
   #wirePaint(svg) {
     let active = false, target = false, set = null, edges = null;
 
@@ -177,10 +177,10 @@ export class WallTemplatePalette extends HandlebarsApplicationMixin(ApplicationV
     svg.addEventListener("pointercancel", finish);
   }
 
-  // Зажатая правая кнопка на превью вращает фигуру за курсором вокруг центра; угол
-  // сохраняется в настройку при отпускании. Во время жеста рёбра перерисовываются по
-  // пересчитанным вершинам: css-поворот группы не годится, отражённая фигура вращалась бы
-  // в обратную сторону (mirror применяется после rotation).
+  // Holding the right button on the preview rotates the shape after the cursor around
+  // the center; the angle is saved to the setting on release. During the gesture the
+  // edges are redrawn from recomputed vertices: a CSS group rotation would not do, a
+  // mirrored shape would rotate the opposite way (mirror is applied after rotation).
   #wireRotate(svg) {
     let rotating = false, rot0 = 0, angle0 = 0, value = 0;
 
