@@ -37,7 +37,7 @@ Hooks.once("init", () => {
     scope: "client", config: false, type: Number, default: 1
   });
 
-  // Глобальные параметры рисования стен (живут в окне «Настройки инструментов стен»).
+  // Global wall-drawing parameters (they live in the "Wall tool settings" window).
   game.settings.register(MODULE_ID, "interceptTemplates", {
     scope: "client", config: false, type: Boolean, default: true
   });
@@ -53,19 +53,19 @@ Hooks.once("init", () => {
   game.settings.register(MODULE_ID, "drawOver", {
     scope: "client", config: false, type: Boolean, default: false
   });
-  // Порог привязки к стенам в долях клетки — общий для snapTemplate и snapRegular.
+  // Wall snap threshold in cell fractions, shared by snapTemplate and snapRegular.
   game.settings.register(MODULE_ID, "snapDistance", {
     scope: "client", config: false, type: Number, default: 0.2
   });
-  // Приоритеты типов стен для разрешения коллинеарных перекрытий (выше — режет ниже;
-  // равные у разных типов => спорный участок, диалог). Редактируется по «?» у авто-слияния.
+  // Wall type priorities for resolving collinear overlaps (higher cuts lower; equal
+  // across different types => contested segment, dialog). Edited via the auto-merge "?".
   game.settings.register(MODULE_ID, "priorities", {
     scope: "client", config: false, type: Object, default: { ...DEFAULT_PRIORITIES }
   });
 
-  // Зеркала состояния MWE-тогглов: MWE сбрасывает .active кнопки на дефолт при каждой
-  // переподготовке панели, поэтому храним выбор у себя и переналиваем (external.mjs).
-  // Дефолты совпадают с дефолтами MWE.
+  // Mirrors of MWE toggle state: MWE resets the button .active to the default on every
+  // panel re-preparation, so we keep the choice ourselves and re-apply it (external.mjs).
+  // The defaults match MWE's.
   game.settings.register(MODULE_ID, "x_dragtogether", {
     scope: "client", config: false, type: Boolean, default: true
   });
@@ -78,7 +78,7 @@ Hooks.once("init", () => {
   };
 });
 
-// Перехват рисования слоя стен ставим в setup: класс слоя к этому моменту уже в CONFIG.
+// The walls layer drawing interception is installed in setup: the layer class is in CONFIG by then.
 Hooks.once("setup", () => installDrawHandlers());
 
 Hooks.on("getSceneControlButtons", (controls) => {
@@ -104,17 +104,17 @@ Hooks.on("getSceneControlButtons", (controls) => {
   };
 });
 
-// Прячем кнопки-дубли (Foundry/MWE/quick-doors) и возвращаем сохранённое состояние
-// MWE-тогглов — после того как все модули добавили свои инструменты. Если открыто окно
-// настроек, обновляем и его (живое состояние тогглов могло поменяться при переподготовке).
+// Hide the duplicate buttons (Foundry/MWE/quick-doors) and restore the saved MWE toggle
+// state — after all modules have added their tools. If the settings window is open,
+// refresh it too (the live toggle state may have changed during re-preparation).
 Hooks.on("renderSceneControls", (application) => {
   applyControlTweaks(application);
   if (WT.settings?.rendered) WT.settings.render();
 });
 
-// Авто-слияние коллинеарных — глобально для всего рисования стен (и шаблоны, и обычные).
-// Слушаем создание стен и сводим коллинеарные на затронутых прямых. Свои же создания из
-// слияния помечены wtSource:"merge" — их пропускаем, чтобы не зациклиться.
+// Collinear auto-merge — global for all wall drawing (templates and regular alike).
+// We listen for wall creation and consolidate collinear walls on the affected lines.
+// Our own creations from the merge are marked wtSource:"merge" and skipped to avoid a loop.
 let pendingSeeds = [];
 let mergeTimer = null;
 function scheduleMerge(c) {
@@ -129,23 +129,23 @@ function scheduleMerge(c) {
 }
 Hooks.on("createWall", (doc, options, userId) => {
   if (userId !== game.user?.id) return;
-  // Отмена/возврат (ctrl+z/ctrl+y) помечаются isUndo — не сливаем, иначе undo пересоздаёт
-  // стену, мы её снова сливаем, удаление падает в историю — и получается зацикливание.
+  // Undo/redo (ctrl+z/ctrl+y) is marked isUndo — do not merge, or undo recreates the
+  // wall, we merge it again, the deletion lands in history — and it loops forever.
   if (options?.isUndo) return;
   if (options?.wtSource === "merge") return;
   if (!game.settings.get(MODULE_ID, "autoMerge")) return;
   scheduleMerge(doc.c);
 });
 
-// Палитра одна на клиента; её видимость = включённый режим рисования форм (это же
-// признак для перехвата рисования в draw.mjs через общий WT).
+// One palette per client; its visibility = shape drawing mode enabled (the same flag
+// the drawing interception in draw.mjs checks through the shared WT).
 function togglePalette() {
   WT.palette ??= new WallTemplatePalette();
   if (WT.palette.rendered) WT.palette.close();
   else WT.palette.render({ force: true });
 }
 
-// Окно глобальных настроек инструментов стен — независимо от палитры шаблонов.
+// The global wall tool settings window, independent of the template palette.
 function toggleSettings() {
   WT.settings ??= new WallToolSettings();
   if (WT.settings.rendered) WT.settings.close();

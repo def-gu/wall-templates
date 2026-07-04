@@ -1,7 +1,7 @@
-// Чистые функции построения вершин. Точка — {x, y}; единицы задаёт вызывающий
-// (пиксели сцены при рисовании, пиксели viewBox при превью). rotation — в радианах.
-// База −90°: при rotation 0 первая вершина смотрит вверх (для любого n), а не вправо —
-// иначе «вершину сверху» приходилось ловить вращением вручную.
+// Pure vertex-building functions. A point is {x, y}; the units are the caller's
+// (scene pixels when drawing, viewBox pixels in the preview). rotation is in radians.
+// The −90° base: at rotation 0 the first vertex points up (for any n), not right —
+// otherwise "vertex on top" had to be chased with manual rotation.
 
 export function regularPolygon({ cx, cy, r, sides, rotation = 0 }) {
   const n = Math.max(3, Math.round(sides));
@@ -13,8 +13,8 @@ export function regularPolygon({ cx, cy, r, sides, rotation = 0 }) {
   return verts;
 }
 
-// Прямоугольник от центра: hw/hh — полуширина/полувысота, rotation — поворот в радианах.
-// Квадрат = частный случай hw === hh. Порядок вершин — по контуру (для рёбер).
+// Rectangle from the center: hw/hh are half-width/half-height, rotation in radians.
+// A square is the special case hw === hh. Vertices are ordered along the outline (for edges).
 export function rectangleVerts({ cx, cy, hw, hh, rotation = 0 }) {
   const cos = Math.cos(rotation);
   const sin = Math.sin(rotation);
@@ -24,11 +24,12 @@ export function rectangleVerts({ cx, cy, hw, hh, rotation = 0 }) {
   }));
 }
 
-// Точки вдоль эллипса (круг = частный случай rx === ry), ломаной из `segments` звеньев.
-// Вырез [gapStart, gapStart+gapSize] (в параметре θ, радианы) НЕ строится. rotation
-// поворачивает всю фигуру вместе с вырезом. Возвращает {verts, closed}: closed=true —
-// замкнутый контур (gapSize<=0); иначе открытая дуга. `segments` — звенья полной фигуры,
-// для дуги берётся пропорциональная доля (это и есть «сложность» = число стен).
+// Points along an ellipse (a circle is the special case rx === ry), as a polyline of
+// `segments` links. The gap [gapStart, gapStart+gapSize] (in the θ parameter, radians)
+// is NOT built. rotation turns the whole figure together with the gap. Returns
+// {verts, closed}: closed=true — a closed outline (gapSize<=0); otherwise an open arc.
+// `segments` counts the links of the full figure; an arc takes a proportional share
+// (this is the "complexity" = the number of walls).
 export function ellipsePoints({ cx, cy, rx, ry, rotation = 0, segments, gapStart = 0, gapSize = 0 }) {
   const seg = Math.max(3, Math.round(segments));
   const cos = Math.cos(rotation);
@@ -67,10 +68,10 @@ export function distToSegment(p, a, b) {
   return Math.hypot(p.x - c.x, p.y - c.y);
 }
 
-// Единый построитель вершин формы — общий для превью палитры (фиксированные размеры) и
-// рисования на сцене (размеры из протяжки). p: {cx, cy, rotation(рад), mirror, sides,
-// segments, gapStart/gapSize(рад); размер: r у круга/многоугольника, hw/hh у остальных}.
-// closed=false — открытая дуга (круг/эллипс с вырезом).
+// The single shape vertex builder — shared by the palette preview (fixed dimensions)
+// and scene drawing (dimensions from the drag). p: {cx, cy, rotation(rad), mirror,
+// sides, segments, gapStart/gapSize(rad); size: r for circle/polygon, hw/hh for the
+// rest}. closed=false — an open arc (circle/ellipse with a gap).
 export function buildShapeVertices(shape, p) {
   let verts, closed = true;
   if (shape === "polygon") verts = regularPolygon({ cx: p.cx, cy: p.cy, r: p.r, sides: p.sides, rotation: p.rotation });
@@ -87,9 +88,9 @@ export function buildShapeVertices(shape, p) {
   return { verts, closed };
 }
 
-// Полуразмеры рамки по двум углам протяжки в локальных осях повёрнутой фигуры: вектор
-// протяжки поворачивается на −rotation, и угол рамки следует за курсором при любом
-// наклоне; в мировых осях повёрнутая рамка растягивалась неинтуитивно.
+// Frame half-sizes from the two drag corners in the rotated shape's local axes: the
+// drag vector is rotated by −rotation, so the frame corner follows the cursor at any
+// tilt; in world axes a rotated frame stretched unintuitively.
 export function rotatedBoxExtents(o, d, rotation) {
   const cos = Math.cos(rotation);
   const sin = Math.sin(rotation);
@@ -105,7 +106,7 @@ export function rotatedBoxExtents(o, d, rotation) {
 
 export const norm360 = (deg) => ((Math.round(deg) % 360) + 360) % 360;
 
-// Список вершин -> строка для атрибута points у <polygon>/<polyline>.
+// Vertex list -> string for the points attribute of <polygon>/<polyline>.
 export function toPointsAttr(verts) {
   return verts.map((v) => `${v.x.toFixed(2)},${v.y.toFixed(2)}`).join(" ");
 }
