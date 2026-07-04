@@ -6,11 +6,11 @@ const MODULE_ID = "wall-templates";
 const rad = (deg) => (deg * Math.PI) / 180;
 const PREVIEW_COLOR = 0xff6400;
 
-// Порог привязки к стенам в пикселях = доля клетки из настройки (общий и для snapTemplate,
-// и для snapRegular).
+// Wall snap threshold in pixels = cell fraction from the setting (shared by snapTemplate
+// and snapRegular).
 const snapThreshold = () => canvas.dimensions.size * game.settings.get(MODULE_ID, "snapDistance");
 
-// Ближайшая точка на каком-либо отрезке существующей стены; null — если ничего ближе порога.
+// Closest point on any existing wall segment; null if nothing is within the threshold.
 function nearestWallPoint(p) {
   const thr = snapThreshold();
   let best = null, bestD = thr;
@@ -25,9 +25,9 @@ function nearestWallPoint(p) {
   return best;
 }
 
-// Привязка шаблона к стенам: жёсткий сдвиг всей фигуры одним вектором — берём вершину,
-// которая ближе всего к какой-либо стене, и двигаем весь набор так, чтобы она легла на
-// стену. Форма не искажается, зазор у точки контакта исчезает.
+// Template-to-wall snapping: a rigid shift of the whole shape by one vector — take the
+// vertex closest to any wall and move the whole set so that it lands on the wall.
+// The shape is not distorted, the gap at the contact point disappears.
 function snapTemplateTranslate(verts) {
   let best = null, bestD = snapThreshold();
   for (const v of verts) {
@@ -40,10 +40,11 @@ function snapTemplateTranslate(verts) {
   return verts.map((v) => ({ x: v.x + best.dx, y: v.y + best.dy }));
 }
 
-// Параметры формы в координатах сцены по двум точкам протяжки. place "center": origin —
-// центр, destination задаёт радиус; place "box": origin/destination — углы рамки в осях
-// повёрнутой фигуры (квадрат приводится к равным сторонам); place "ray": спина — отрезок
-// протяжки (направление и длина), ширина — из настройки в клетках.
+// Shape parameters in scene coordinates from the two drag points. place "center":
+// origin is the center, destination sets the radius; place "box": origin/destination
+// are frame corners in the rotated shape's axes (a square is forced to equal sides);
+// place "ray": the spine is the drag segment (direction and length), the width comes
+// from the setting in cells.
 function shapeParams(o, d, rotationDeg) {
   const shape = game.settings.get(MODULE_ID, "activeShape");
   const params = {
@@ -76,11 +77,11 @@ function shapeParams(o, d, rotationDeg) {
   return { shape, params };
 }
 
-// Вершины по текущему состоянию жеста. Обычная протяжка задаёт размеры; привязка к сетке —
-// родной getSnappedPoint слоя (сам учитывает тоггл canvas.forceSnapVertices), shift её
-// отключает. Зажатая правая кнопка (wtRotateBase) замораживает размеры, от курсора берётся
-// только угол вокруг центра. Привязка шаблона к стенам срабатывает не здесь, а на
-// отпускании (wtDrop), чтобы протяжка не дёргала фигуру.
+// Vertices for the current gesture state. A plain drag sets the dimensions; grid snapping
+// is the layer's native getSnappedPoint (it honors the canvas.forceSnapVertices toggle),
+// shift disables it. A held right button (wtRotateBase) freezes the dimensions and only
+// the angle around the center is taken from the cursor. Template-to-wall snapping fires
+// not here but on release (wtDrop), so the drag does not jerk the shape around.
 function gestureVertices(I, event) {
   const base = I.wtRotateBase;
   if (base) {
@@ -100,9 +101,10 @@ function gestureVertices(I, event) {
   return buildShapeVertices(shape, params);
 }
 
-// Правая кнопка посреди протяжки: замораживаем текущие размеры и переходим в поворот,
-// отпускание правой возвращает растягивание. Луч не вращаем — его направление задаёт сама
-// протяжка. Отпускание ловим на window: до PIXI правый up при зажатой левой не доходит.
+// Right button mid-drag: freeze the current dimensions and switch to rotation; releasing
+// the right button returns to stretching. The ray is not rotated — its direction is set
+// by the drag itself. The release is caught on window: with the left button held, the
+// right-button up never reaches PIXI.
 function wtRotateStart(I) {
   if (I.wtRotateBase || !I.wtParams) return;
   if (SHAPES[I.wtShape]?.place === "ray") return;
@@ -120,9 +122,9 @@ function wtRotateStart(I) {
   window.addEventListener("mouseup", end, true);
 }
 
-// Тип стены берём от активного инструмента родной панели Foundry (тот же выбор, что и для
-// обычного рисования) — отдельного списка типов в палитре больше нет. Логика повторяет
-// штатную WallsLayer#getWallDataFromActiveTool.
+// The wall type comes from the active tool of the native Foundry panel (the same choice
+// as for regular drawing) — the palette no longer has its own type list. The logic
+// mirrors the stock WallsLayer#getWallDataFromActiveTool.
 function activeWallData() {
   const S = CONST.WALL_SENSE_TYPES;
   const wall = { light: S.NORMAL, sight: S.NORMAL, sound: S.NORMAL, move: S.NORMAL };
@@ -142,8 +144,8 @@ function activeWallData() {
   return wall;
 }
 
-// Стены из вершин: ребро i (вершина i -> i+1) пропускается, если выключено; вырожденные
-// (нулевой длины после округления) отбрасываются. У открытой дуги замыкающего ребра нет.
+// Walls from vertices: edge i (vertex i -> i+1) is skipped when disabled; degenerate
+// edges (zero length after rounding) are dropped. An open arc has no closing edge.
 function wallData(verts, closed) {
   const wall = activeWallData();
   const disabled = new Set(game.settings.get(MODULE_ID, "disabledEdges"));
@@ -195,21 +197,21 @@ async function wtDrop(event) {
   if (!I.wtActive) return;
   I.wtActive = false;
   I.wtRotateBase = null;
-  // Привязка шаблона срабатывает только сейчас, на отпускании: сдвигаем фигуру целиком к
-  // ближайшей стене, устраняя зазор, не меняя её размер.
+  // Template snapping fires only now, on release: shift the whole shape toward the
+  // nearest wall, removing the gap without changing its size.
   let { verts, closed } = gestureVertices(I, event);
   if (game.settings.get(MODULE_ID, "snapTemplate")) verts = snapTemplateTranslate(verts);
   const data = wallData(verts, closed);
   I.wtGfx?.destroy();
   I.wtGfx = null;
-  // Угол, накрученный правой кнопкой, сохраняется как обычная настройка поворота.
+  // The angle accumulated with the right button is stored as the regular rotation setting.
   if (I.wtRotation !== game.settings.get(MODULE_ID, "rotation")) {
     await game.settings.set(MODULE_ID, "rotation", I.wtRotation);
     if (WT.palette?.rendered) WT.palette.render();
   }
   if (!data.length) return;
-  // Слияние коллинеарных делает глобальный хук createWall (main.mjs) — общий путь и для
-  // шаблонов, и для обычного рисования. Здесь просто создаём стены формы.
+  // Collinear merging is done by the global createWall hook (main.mjs) — a path shared
+  // by templates and regular drawing. Here we just create the shape's walls.
   await canvas.scene.createEmbeddedDocuments("Wall", data);
 }
 
@@ -221,27 +223,30 @@ function wtCancel(event) {
   I.wtGfx = null;
 }
 
-// «Это режим шаблонов» — открыта палитра, не выключен перехват И выбран какой-либо инструмент
-// рисования стен (не «Выделение»): тип стены берётся от него, а на «Выделении» рисование не
-// перехватываем — так само собой работает выделение стен.
+// "Template mode is on" — the palette is open, interception is not disabled AND some
+// wall-drawing tool is selected (not Select): the wall type comes from it, and on
+// Select the drawing is not intercepted — so wall selection just works by itself.
 const templateDrag = () => isTemplateMode()
   && game.settings.get(MODULE_ID, "interceptTemplates")
   && game.activeTool !== "select";
 
-// «Рисование поверх стен»: включён тоггл, активна группа стен и выбран инструмент рисования
-// (не «Выделение»). На «Выделении» выключено — там выделение/настройка стен работает как обычно.
+// "Draw over walls": the toggle is on, the walls control group is active and a drawing
+// tool is selected (not Select). Disabled on Select — wall selection/configuration works
+// there as usual.
 const drawOverActive = () => game.settings.get(MODULE_ID, "drawOver")
   && ui.controls?.control?.name === "walls"
   && game.activeTool !== "select";
 
-// Перехват рисования слоя стен: пока активен режим форм — наши обработчики, иначе родные.
-// Признак «это наша протяжка» дальше по жесту — флаг wtActive в interactionData, поэтому
-// закрытие палитры/выключение перехвата посреди протяжки не ломает её завершение.
+// Interception of the walls layer drawing: while shape mode is active — our handlers,
+// otherwise the native ones. Further along the gesture, "this is our drag" is the
+// wtActive flag in interactionData, so closing the palette or disabling interception
+// mid-drag does not break its completion.
 //
-// Привязку обычного рисования к ближайшей точке стены даём через getSnappedPoint слоя: ядро
-// зовёт его для обоих концов стены при протяжке. Подтягиваем точку на ближайшую точку отрезка
-// существующей стены — но только вне режима шаблонов (у шаблонов своя привязка, сдвигом всей
-// фигуры) и при включённом тоггле. Снап садится на любую точку стены, а не только на вершины.
+// Regular-drawing snapping to the nearest wall point goes through the layer's
+// getSnappedPoint: core calls it for both wall endpoints during a drag. The point is
+// pulled to the closest point of an existing wall segment — but only outside template
+// mode (templates have their own snapping, by shifting the whole shape) and with the
+// toggle on. The snap lands on any point of a wall, not just on vertices.
 export function installDrawHandlers() {
   const layerClass = CONFIG.Canvas.layers.walls?.layerClass ?? foundry.canvas.layers.WallsLayer;
   const proto = layerClass.prototype;
@@ -265,8 +270,9 @@ export function installDrawHandlers() {
   proto._onDragLeftCancel = function (event) {
     return event.interactionData?.wtActive ? wtCancel.call(this, event) : orig.cancel.call(this, event);
   };
-  // Сброс _dragRight не даёт менеджеру мыши увести жест в правый drag (панорамирование) и
-  // оставляет протяжку левой кнопки живой — приём ядра (DrawingsLayer._onClickRight).
+  // Clearing _dragRight keeps the mouse manager from turning the gesture into a right
+  // drag (panning) and keeps the left-button drag alive — a core trick
+  // (DrawingsLayer._onClickRight).
   proto._onClickRight = function (event) {
     const I = event.interactionData;
     if (!I?.wtActive) return orig.clickRight.call(this, event);
@@ -285,11 +291,11 @@ export function installDrawHandlers() {
   installDrawOverHandlers();
 }
 
-// «Рисование поверх стен». Реализуем через право управления плейсаблом, а не подмену
-// обработчиков: пока режим активен, у стены _canControl=false — её MIM не перехватывает
-// клик/протяжку и (ядро останавливает событие только при разрешённом клике) пропускает его
-// к слою, который и рисует новую стену. Право наведения не трогаем — подсветка стены и
-// инструмент «Выделение» (там режим выключен) работают как обычно.
+// "Draw over walls". Implemented through the placeable's control permission rather than
+// handler replacement: while the mode is active, a wall has _canControl=false — its MIM
+// does not capture the click/drag and (core stops the event only on a permitted click)
+// lets it through to the layer, which draws the new wall. The hover permission is left
+// alone — wall highlighting and the Select tool (the mode is off there) work as usual.
 function installDrawOverHandlers() {
   const wallClass = CONFIG.Wall?.objectClass ?? foundry.canvas.placeables.Wall;
   const wp = wallClass?.prototype;
